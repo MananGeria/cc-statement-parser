@@ -1,0 +1,29 @@
+{
+  "issuer": "American Express",
+  "card_last4": "9876",
+  "card_variant": "American Express",
+  "billing_cycle": "2025-09-01 to 2025-09-30\nPayment due date",
+  "payment_due_date": "2025-10-25\nTransactions\n09/02/2025 Coffee Shop -4",
+  "transactions": [
+    {
+      "date": "2025-09-02",
+      "description": "Coffee Shop",
+      "amount": -4.5
+    },
+    {
+      "date": "2025-09-03",
+      "description": "Grocery",
+      "amount": -54.2
+    },
+    {
+      "date": "2025-09-05",
+      "description": "Gas Station",
+      "amount": -23.1
+    }
+  ],
+  "_meta": {
+    "pages": 1,
+    "transactions_extracted": 3,
+    "issuer_detected": "American Express"
+  }
+}

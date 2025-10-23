@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Credit Card Statement Parser</title>
+    <link rel="stylesheet" href="/static/style.css">
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">Statement Parser</div>
+        <div class="subtitle">Extract transactions, card metadata, billing cycle & due dates</div>
+      </header>
+
+      <main class="main">
+        <section class="left">
+          <div class="card">
+            <h3>Upload a PDF</h3>
+            <form id="upload-form" enctype="multipart/form-data" method="post" action="/upload">
+              <label class="file-input">
+                <input type="file" name="file" accept="application/pdf" required />
+                <span class="file-prompt">Choose a PDF or drag it here</span>
+              </label>
+              <div class="actions">
+                <button class="btn primary" type="submit">Upload & Parse</button>
+                <button type="button" id="refresh-list" class="btn">Refresh Recent</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card" id="result-card" style="display:none">
+            <h3>Parsed Result</h3>
+            <div id="fields" class="fields"></div>
+            <h4>Transactions</h4>
+            <div class="table-wrapper"><table id="tx-table" class="tx-table"><thead></thead><tbody></tbody></table></div>
+            <div class="download-row">
+              <a id="download-json" class="btn small" href="#">Download JSON</a>
+              <a id="download-csv" class="btn small" href="#">Download CSV</a>
+            </div>
+          </div>
+        </section>
+
+        <aside class="right">
+          <div class="card">
+            <h3>Recent Parsed Statements</h3>
+            <ul id="recent-list" class="recent-list"></ul>
+          </div>
+          <div class="card muted">
+            <h4>Notes</h4>
+            <ul>
+              <li>Text PDFs parse best; scanned PDFs require OCR (Tesseract) installed.</li>
+              <li>Parsed JSON files are saved to <code>outputs/</code>.</li>
+            </ul>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="footer">Built for the assignment — upload anonymized statements only.</footer>
+    </div>
+
+    <script>
+      const form = document.getElementById('upload-form');
+      const resultCard = document.getElementById('result-card');
+      const fieldsEl = document.getElementById('fields');
+      const txTableHead = document.querySelector('#tx-table thead');
+      const txTableBody = document.querySelector('#tx-table tbody');
+      const recentList = document.getElementById('recent-list');
+
+      async function refreshRecent(){
+        recentList.innerHTML = '<li class="small muted">Loading...</li>';
+        try{
+          const res = await fetch('/outputs_list');
+          const list = await res.json();
+          recentList.innerHTML = '';
+          if(!list.length){ recentList.innerHTML = '<li class="small muted">No parsed files yet</li>'; return; }
+          list.forEach(name => {
+            const li = document.createElement('li');
+            li.innerHTML = `<span class="fname">${name}</span> <span class="actions"><a href="#" data-name="${name}" class="view">View</a> <a href="/download_csv?filename=${name}" class="download">CSV</a> <a href="#" data-name="${name}" class="getjson">JSON</a></span>`;
+            recentList.appendChild(li);
+          });
+          // attach handlers
+          recentList.querySelectorAll('.view').forEach(a=> a.addEventListener('click', async (e)=>{ e.preventDefault(); loadOutput(a.dataset.name); }));
+          recentList.querySelectorAll('.getjson').forEach(a=> a.addEventListener('click', async (e)=>{ e.preventDefault(); window.open('/outputs/'+a.dataset.name + '.json','_blank'); }));
+        }catch(err){ recentList.innerHTML = '<li class="small muted">Failed to load</li>'; }
+      }
+
+      async function loadOutput(name){
+        try{
+          const res = await fetch(`/outputs/${name}.json`);
+          const data = await res.json();
+          showParsed(data, name);
+        }catch(e){ alert('Failed to fetch output'); }
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const btn = form.querySelector('button.primary');
+        btn.disabled = true; btn.textContent = 'Parsing...';
+        try{
+          const res = await fetch('/upload', {method: 'POST', body: fd});
+          const data = await res.json();
+          const name = fd.get('file').name.replace(/\.pdf$/i,'');
+          showParsed(data, name);
+          await refreshRecent();
+        }catch(err){ alert('Upload failed'); }
+        finally{ btn.disabled = false; btn.textContent = 'Upload & Parse'; }
+      });
+
+      function showParsed(data, name){
+        resultCard.style.display = 'block';
+        fieldsEl.innerHTML = '';
+        ['issuer','card_variant','card_last4','billing_cycle','payment_due_date'].forEach(k => {
+          const v = data[k] || '';
+          const el = document.createElement('div'); el.className='field'; el.innerHTML = `<strong>${k}</strong>: ${v}`; fieldsEl.appendChild(el);
+        });
+        // transactions
+        txTableHead.innerHTML = '<tr><th>Date</th><th>Description</th><th>Amount</th></tr>';
+        txTableBody.innerHTML = '';
+        (data.transactions||[]).forEach(tx => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td>${tx.date||''}</td><td>${tx.description||''}</td><td>${tx.amount||''}</td>`;
+          txTableBody.appendChild(tr);
+        });
+        document.getElementById('download-json').href = `/outputs/${name}.json`;
+        document.getElementById('download-csv').href = `/download_csv?filename=${name}`;
+      }
+
+      document.getElementById('refresh-list').addEventListener('click', (e)=>{ e.preventDefault(); refreshRecent(); });
+      // initial load
+      refreshRecent();
+    </script>
+  </body>
+  </html>
